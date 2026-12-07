@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.env
+logs/
+*.log
+runs_smoke/
+checkpoints/
+.cache/
+.venv/
+venv/
+.DS_Store
+.idea/
+.vscode/
