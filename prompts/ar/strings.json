@@ -16,7 +16,7 @@
   "counter_none": "لا يوجد خصم متاح على {name} ({old_price}$) ولا منتج أرخص في القائمة: اعتذر بلطف أن السعر نهائي، وأبرز قيمة المنتج",
   "relaxed_note": " (لا يطابق طلب العميل في: {fields})",
   "field_names": {"Brand": "الماركة", "Colour": "اللون", "Price": "السعر", "RAM": "الذاكرة", "Camera": "الكاميرا"},
-  "spec_labels": {"ram": "الذاكرة RAM", "p_camera": "الكاميرا الخلفية (MP)", "s_camera": "الكاميرا الأمامية (MP)", "battery": "البطارية (mAh)", "display size": "الشاشة (بوصة)", "released": "سنة الإصدار", "processor": "المعالج", "disk storage": "التخزين", "graphics card": "كرت الشاشة"},
+  "spec_labels": {"weight": "الوزن (غرام)", "ram": "الذاكرة RAM", "p_camera": "الكاميرا الخلفية (MP)", "s_camera": "الكاميرا الأمامية (MP)", "battery": "البطارية (mAh)", "display size": "الشاشة (بوصة)", "released": "سنة الإصدار", "processor": "المعالج", "disk storage": "التخزين", "graphics card": "كرت الشاشة"},
   "list_sep": "، ",
   "ordinals": [["الأول", "الاول", "رقم 1"], ["الثاني", "رقم 2"], ["الثالث", "رقم 3"]],
   "photo_words": ["صورة", "الصوره"],

@@ -8,6 +8,8 @@ Changes from the earlier run (eval/archive, llm_judge_evaluation_20260104_160245
   (these two are the supervisor's changes; removing the source labels is what makes the random order blind)
   - both conversations use one identical format (the old run used different icons for human and bot turns,
     which revealed the source); the rest of the prompt text is unchanged;
+  - rani (2026-12-08): the judge rates the seller only; buyer messages are context, and the buyer's
+    decision to buy is not counted against or for the seller (one added paragraph);
   - pinned snapshot, temperature 0 and a fixed seed, so the flip check measures position, not sampling noise.
 --flip reruns the flip-check pairs with A and B swapped.
 """

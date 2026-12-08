@@ -864,7 +864,7 @@ class EnhancedArabicEcommerceChatbot:
         return None
 
     _SPEC_FIELDS = ["ram", "p_camera", "s_camera", "battery", "display size", "released",
-                    "processor", "disk storage", "graphics card"]
+                    "processor", "disk storage", "graphics card", "weight"]
 
     @classmethod
     def _format_products_for_prompt(cls, products: List[Dict]) -> str:
@@ -881,7 +881,8 @@ class EnhancedArabicEcommerceChatbot:
             specs = [f"{labels[f]}: {_spec_value(f, product[f])}" for f in cls._SPEC_FIELDS
                      if product.get(f) not in (None, "") and str(product.get(f)).lower() != "nan"
                      # phone "display size" values such as 210 or 401 are not inches: leave them out
-                     and not (f == "display size" and isinstance(product.get(f), (int, float)) and product[f] > 30)]
+                     and not (f == "display size" and isinstance(product.get(f), (int, float)) and product[f] > 30)
+                     and not (f == "weight" and not product.get(f))]  # camera weight 0 = not recorded
             if specs:
                 line += " - " + sep.join(specs)
             relaxed = [names.get(k, k) for k in product.get('_relaxed_fields') or []]

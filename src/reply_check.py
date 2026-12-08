@@ -15,6 +15,7 @@ PRICE_RE = [re.compile(r"\$" + NUM), re.compile(NUM + r"\s*(?:\$|دولار|usd|
 # (field(s) to check, pattern): a number followed by its unit
 SPEC_RE = [
     (("p_camera", "s_camera", "pixel"), re.compile(NUM + r"\s*(?:ميجا ?بكسل|ميغا ?بكسل|ميجابيكسل|ميغابيكسل|mp\b|megapixels?)", re.I)),
+    (("weight",), re.compile(NUM + r"\s*(?:غرام|غراماً|غرامًا|جرام|جراماً|grams?\b|g\b)", re.I)),
     (("battery",), re.compile(NUM + r"\s*(?:مللي ?أمبير|ملي ?أمبير|مللي أمبير في الساعة|mah\b)", re.I)),
     (("ram",), re.compile(r"(?:ram|رام|الذاكرة العشوائية|ذاكرة الوصول العشوائي|الذاكرة)\s*(?:بسعة|سعة|سعتها|:)?\s*" + NUM
                          + r"|" + NUM + r"\s*(?:جيجا ?بايت|غيغا ?بايت|جيجا|gb)\s*(?:من\s*)?(?:ram|رام|ذاكرة|الذاكرة)", re.I)),

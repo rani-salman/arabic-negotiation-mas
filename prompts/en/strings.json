@@ -16,7 +16,7 @@
   "counter_none": "No discount is available on {name} ({old_price}$) and no cheaper product is in the list: apologise politely that the price is final, and highlight the product's value",
   "relaxed_note": " (does not match the customer's request in: {fields})",
   "field_names": {"Brand": "brand", "Colour": "colour", "Price": "price", "RAM": "memory", "Camera": "camera"},
-  "spec_labels": {"ram": "RAM memory", "p_camera": "rear camera (MP)", "s_camera": "front camera (MP)", "battery": "battery (mAh)", "display size": "screen (inches)", "released": "release year", "processor": "processor", "disk storage": "storage", "graphics card": "graphics card"},
+  "spec_labels": {"weight": "Weight (g)", "ram": "RAM memory", "p_camera": "rear camera (MP)", "s_camera": "front camera (MP)", "battery": "battery (mAh)", "display size": "screen (inches)", "released": "release year", "processor": "processor", "disk storage": "storage", "graphics card": "graphics card"},
   "list_sep": ", ",
   "ordinals": [["the first", "first one", "number 1"], ["the second", "second one", "number 2"], ["the third", "third one", "number 3"]],
   "photo_words": ["photo", "picture", "image"],
