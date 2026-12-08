@@ -91,6 +91,8 @@ def verify(claim):
     rel = claim.get("relation") or "="
 
     def holds(n, v, tol):
+        if rel in (">", "<"):  # "more than" / "less than"; equality accepted (wording is often loose)
+            return v >= n if rel == ">" else v <= n
         return v >= n - tol if rel == ">=" else v <= n + tol if rel == "<=" else abs(n - v) <= tol
 
     if attr == "price":
@@ -101,25 +103,41 @@ def verify(claim):
             return "unverifiable"  # qualitative ("affordable")
         return "supported" if any(holds(n, float(p["price"]), 1) for n in nums for p in rows
                                   if isinstance(p.get("price"), (int, float))) else "hallucinated"
+    if attr == "colour" and rel == "!=":
+        return "unverifiable"  # "does not come in black": nothing to look up when the catalog has no colour
     if attr == "colour":
         from src.arabic_nlp import ArabicNLPManager
         from config.settings import FILTER_CONFIG
+        def words(v):  # "titanium grey" = "titanium gray"; "blackish blue" ~ "bluish black"; "black(8 gb)" = "black"
+            v = re.sub(r"\(.*", "", str(v or "").lower()).replace("grey", "gray")
+            return {{"blu": "blue"}.get(w, w) for w in (re.sub(r"ish$", "", w) for w in re.findall(r"[a-z]+", v))}
         want = base_colour(ArabicNLPManager._lookup(str(claim.get("value")), FILTER_CONFIG["color_mapping"]))
         have = {base_colour(p.get("colour")) for p in rows} | {str(p.get("colour", "")).lower() for p in rows}
-        return "supported" if want and want in have or str(claim.get("value", "")).lower() in have else "hallucinated"
+        cw = words(claim.get("value"))
+        return "supported" if (want and want in have or str(claim.get("value", "")).lower() in have
+                               or any(cw and cw <= words(p.get("colour")) for p in rows)) else "hallucinated"
     field = {"ram": "ram", "p_camera": "p_camera", "s_camera": "s_camera", "battery": "battery",
              "released": "released", "display": "display size"}.get(attr)
     if field:
         nums = _numbers(claim.get("value"))
         if not nums:
             return "unverifiable"  # qualitative ("large screen", "triple camera")
-        vals = [_num(p.get(field)) for p in rows]
+        vals = [0.0 if str(p.get(field, "")).strip().lower() == "no" else _num(p.get(field)) for p in rows]
+        if field == "ram":  # catalog quirk: "3/4 GB" variants stored as 34, "1/2" as 12 (see NOTES.md)
+            vals += [float(d) for v in vals if v and v >= 10 and v == int(v) and len(str(int(v))) == 2 for d in str(int(v))]
         if all(v is None for v in vals):
             return "hallucinated"  # the catalog has no such value to back the claim
         return "supported" if any(v is not None and any(holds(n, v, 0.51) for n in nums) for v in vals) else "hallucinated"
     if attr in ("processor", "storage"):
-        f = "processor" if attr == "processor" else "disk storage"
+        f = "processor" if attr == "processor" else ("disk storage" if any(p.get("disk storage") for p in rows) else "storage")
         have = " ".join(str(p.get(f, "")).lower() for p in rows)
+        if attr == "storage":  # numbers in GB on both sides: "1 TB HDD" backs 1000 or 1024 GB
+            gb = [n * 1000 if (u or "").startswith("t") else n for n, u in
+                  ((float(m.group(1)), m.group(2)) for m in re.finditer(r"(\d+(?:\.\d+)?)\s*(tb|gb)?", have))]
+            nums = [n * 1000 if "tb" in str(claim.get("value", "")).lower() or "تيرا" in str(claim.get("value", "")) else n
+                    for n in _numbers(claim.get("value"))]
+            if nums and gb:
+                return "supported" if any(abs(n - g) <= 0.03 * g or (g >= 1000 and abs(n - g * 1.024) <= 1) for n in nums for g in gb) else "hallucinated"
         toks = [t for t in re.findall(r"[a-z0-9]+", str(claim.get("value", "")).lower()) if len(t) > 1]
         if not have.strip():
             return "hallucinated"

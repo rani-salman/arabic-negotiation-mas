@@ -10,7 +10,8 @@ from functools import lru_cache
 from eval.e1.config import ROOT
 from eval.rebuild.common import _num, base_colour
 
-DEVICE_FILES = {"phone": "phone_db_processed.json", "laptop": "laptop_db_processed.json"}
+DEVICE_FILES = {"phone": "phone_db_processed.json", "laptop": "laptop_db_processed.json",
+                "camera": "camera_db_processed.json"}  # the MAS also sells cameras
 
 
 @lru_cache(maxsize=None)
@@ -68,6 +69,16 @@ def find_by_model(name, brand=None):
     hits = idx.get(key, [])
     if not hits and brand:  # "Samsung Galaxy S5" written with the brand in front
         hits = idx.get(norm_model(str(name).lower().replace(str(brand).lower(), "", 1)), [])
+    if True:  # also any variant written without its suffix: "Galaxy A9 Pro" for "galaxy a9 pro ( 2016 )"
+        keys = {key}
+        if brand:
+            keys.add(norm_model(str(name).lower().replace(str(brand).lower(), "", 1)))
+            keys.add(norm_model(f"{brand} {name}"))  # camera models carry the brand: "samsung l730"
+        keys = {k for k in keys if len(k) >= 2}
+        hits = hits + [p for k2, ps in idx.items() if k2 != key and any(k2.startswith(k) for k in keys) for p in ps
+                       if not any(p is h for h in hits)]
+        if brand:
+            hits = [p for p in hits if str(p.get("brand", "")).lower() == str(brand).lower()]
     if brand:
         hits = [p for p in hits if str(p.get("brand", "")).lower() == str(brand).lower()] or hits
     return hits
