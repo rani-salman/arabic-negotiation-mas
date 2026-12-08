@@ -73,7 +73,9 @@ def can_execute(action: ActionType, context: ConversationContext) -> bool:
         # the seller first asks to narrow down; once it has asked, it shows the top-ranked ones
         # (before, that case had no valid action left and the conversation was terminated)
         return (
-            context.slots_count >= 1 and
+            # after one clarifying question a buyer with no usable requirement ("a good phone at a
+            # reasonable price") is shown the top-ranked products instead of the conversation ending
+            (context.slots_count >= 1 or context.clarification_count > 0) and
             context.products_count > 0 and
             (context.products_count <= 20 or context.clarification_count > 0) and
             not context.products_shown

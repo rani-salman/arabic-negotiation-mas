@@ -449,7 +449,20 @@ class ProductDataManager:
         for b in sorted(brands, key=len, reverse=True):
             if re.search(rf"(?<!\w){re.escape(b)}(?!\w)", v):
                 return b
+        # a product line given as the brand: "Zenfone" -> asus, "iPhone" -> apple
+        for line, b in self.PRODUCT_LINES.items():
+            if b in brands and re.search(rf"(?<!\w){re.escape(line)}", v):
+                return b
         return value
+
+    PRODUCT_LINES = {"iphone": "apple", "ipad": "apple", "macbook": "apple", "آيفون": "apple", "ايفون": "apple",
+                     "أيفون": "apple", "ماك بوك": "apple", "zenfone": "asus", "زين فون": "asus", "zenbook": "asus",
+                     "vivobook": "asus", "rog": "asus", "galaxy": "samsung", "جالاكسي": "samsung", "غالاكسي": "samsung",
+                     "redmi": "xiaomi", "ريدمي": "xiaomi", "lumia": "nokia", "لوميا": "nokia", "xperia": "sony",
+                     "إكسبيريا": "sony", "اكسبيريا": "sony", "pixel": "google", "بكسل": "google", "moto": "motorola",
+                     "موتو": "motorola", "ideapad": "lenovo", "thinkpad": "lenovo", "inspiron": "dell", "xps": "dell",
+                     "vostro": "dell", "pavilion": "hp", "envy": "hp", "aspire": "acer", "predator": "acer",
+                     "matebook": "huawei", "powershot": "canon", "eos": "canon", "coolpix": "nikon", "cyber-shot": "sony"}
 
     def match_products(self, filters: Dict[str, Any], top_n: int = 5, min_match_ratio: float = 0.5) -> Dict[str, Any]:
         """Product Matching Agent, as the pipeline calls it.

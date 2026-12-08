@@ -11,7 +11,8 @@ from typing import Dict, Iterable, List, Optional, Set
 
 AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 NUM = r"(\d+(?:[.,]\d+)?)"
-PRICE_RE = [re.compile(r"\$" + NUM), re.compile(NUM + r"\s*(?:\$|دولار|usd|dollars?)", re.I)]
+PRICE_RE = [re.compile(r"\$" + NUM), re.compile(NUM + r"\s*(?:\$|دولار|usd|dollars?|يورو|euros?|€)", re.I),
+            re.compile(r"(?:السعر|سعره|سعرها|بسعر|price)\s*(?:بالدولار|باليورو)?\s*(?:هو|is|:)?\s*" + NUM + r"(?!\s*%)", re.I)]
 # (field(s) to check, pattern): a number followed by its unit
 SPEC_RE = [
     (("p_camera", "s_camera", "pixel"), re.compile(NUM + r"\s*(?:ميجا ?بكسل|ميغا ?بكسل|ميجابيكسل|ميغابيكسل|mp\b|megapixels?)", re.I)),

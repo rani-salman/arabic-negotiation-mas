@@ -34,8 +34,15 @@ def buyer_turn(client, pair, transcript):
         messages.append({"role": "assistant" if t["role"] == "buyer" else "user", "content": t["text"]})
     if not transcript:
         messages.append({"role": "user", "content": "(The chat opens. Write your first message to the seller.)"})
-    raw = client.create(model=MODEL, temperature=TEMPERATURE, max_tokens=200,
-                        response_format={"type": "json_object"}, messages=messages).choices[0].message.content
+    raw = None
+    for attempt in range(3):  # an empty or missing buyer message is drawn again (seed + attempt)
+        if attempt:
+            client.seed = (client.seed or 0) + 1
+        raw = client.create(model=MODEL, temperature=TEMPERATURE, max_tokens=200,
+                            response_format={"type": "json_object"}, messages=messages).choices[0].message.content
+        if raw and '"message": ""' not in raw.replace(" ", " "):
+            break
+    raw = raw or "{}"
     try:
         obj = json.loads(raw)
     except json.JSONDecodeError:
