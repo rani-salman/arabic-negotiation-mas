@@ -20,10 +20,12 @@ def binom_two_sided(k, n):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", default="runs/e2")
+    ap.add_argument("--set", default="judge_set_50")
     a = ap.parse_args()
-    runs = ROOT / a.runs
+    runs = ROOT / a.runs / a.set
     J = {f.stem: json.load(open(f, encoding="utf-8")) for f in sorted((runs / "judge").glob("*.json"))}
     F = {f.stem: json.load(open(f, encoding="utf-8")) for f in sorted((runs / "judge_flip").glob("*.json"))}
+    F = {k: v for k, v in F.items() if k in J}
     try:
         from scipy.stats import wilcoxon
     except ImportError:

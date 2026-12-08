@@ -55,9 +55,10 @@ def main():
     ap.add_argument("--runs", default="runs/e2")
     ap.add_argument("--flip", action="store_true")
     ap.add_argument("--ids")
+    ap.add_argument("--set", default="judge_set_50", help="judge_set_50 | judge_dev_15 | judge_test2_50")
     a = ap.parse_args()
-    runs = ROOT / a.runs
-    s = json.load(open(E2 / "sets" / "judge_set_50.json", encoding="utf-8"))
+    runs = ROOT / a.runs / a.set
+    s = json.load(open(E2 / "sets" / f"{a.set}.json", encoding="utf-8"))
     pairs = s["pairs"]
     if a.flip:
         pairs = [p for p in pairs if p["id"] in set(s["flip_check_ids"])]

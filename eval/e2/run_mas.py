@@ -75,14 +75,15 @@ def run_pair(pair, state):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ids")
+    ap.add_argument("--set", default="judge_set_50", help="judge_set_50 | judge_dev_15 | judge_test2_50")
     ap.add_argument("--allow-untagged", action="store_true")
     a = ap.parse_args()
     state = code_state()
     if not state["on_tag"] and not a.allow_untagged:
         raise SystemExit(f"Not on tag {state['tag']} with a clean tree: {state}")
-    out = ROOT / ("runs" if state["on_tag"] else "runs_smoke") / "e2" / "mas"
+    out = ROOT / ("runs" if state["on_tag"] else "runs_smoke") / "e2" / a.set / "mas"
     out.mkdir(parents=True, exist_ok=True)
-    pairs = json.load(open(SET, encoding="utf-8"))["pairs"]
+    pairs = json.load(open(E2 / "sets" / f"{a.set}.json", encoding="utf-8"))["pairs"]
     if a.ids:
         keep = set(a.ids.split(","))
         pairs = [p for p in pairs if p["id"] in keep]
