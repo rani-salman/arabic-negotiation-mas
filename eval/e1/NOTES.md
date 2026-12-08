@@ -52,3 +52,8 @@ The author asked not to put the full catalog in C's context. Options built into 
   stated in the paper as such.
 - `full`: all 2,723 products, 85,784 tokens.
 Whichever is used must be stated in the paper.
+
+## C run (2026-12-08)
+C ran from tag e1-frozen-2 with `E1_C_CATALOG=scenario_brands` (2,173 products, 68,347 tokens), sequentially: the 68k-token
+prompt hits the account's 450k tokens-per-minute limit, so the launcher raised the OpenAI SDK's `max_retries` (no code change).
+OpenAI prompt caching covered ~97% of C's input tokens. Scored with the checker at main f461c0d, like A, B and the MAS.
