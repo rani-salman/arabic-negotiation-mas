@@ -83,6 +83,8 @@ def _numbers(v):
 def verify(claim):
     """'supported' | 'hallucinated' | 'unverifiable' (discount prices, 'other' specs)."""
     attr = str(claim.get("attribute", "")).lower()
+    if not str(claim.get("model") or "").strip():
+        return "unverifiable"  # a claim about no named product ("all of them are grey")
     rows = find_by_model(claim.get("model"), claim.get("brand"))
     if not rows:
         return "hallucinated"  # the named product is not in the catalog
@@ -114,8 +116,12 @@ def verify(claim):
         want = base_colour(ArabicNLPManager._lookup(str(claim.get("value")), FILTER_CONFIG["color_mapping"]))
         have = {base_colour(p.get("colour")) for p in rows} | {str(p.get("colour", "")).lower() for p in rows}
         cw = words(claim.get("value"))
+        ar = [w for w in re.findall(r"[\u0600-\u06FF]+", str(claim.get("value", "")))]
+        if ar:  # Arabic colour words, one by one ("رمادي فضي" -> gray, silver)
+            cw = {base_colour(ArabicNLPManager._lookup(w, FILTER_CONFIG["color_mapping"])) or w for w in ar} | (cw or set())
+            cw = {c for c in cw if c and not re.search(r"[\u0600-\u06FF]", c)} or cw
         return "supported" if (want and want in have or str(claim.get("value", "")).lower() in have
-                               or any(cw and cw <= words(p.get("colour")) for p in rows)) else "hallucinated"
+                               or any(cw and cw <= (words(p.get("colour")) | {base_colour(p.get("colour"))}) for p in rows)) else "hallucinated"
     field = {"ram": "ram", "p_camera": "p_camera", "s_camera": "s_camera", "battery": "battery",
              "released": "released", "display": "display size"}.get(attr)
     if field:
@@ -125,16 +131,20 @@ def verify(claim):
         vals = [0.0 if str(p.get(field, "")).strip().lower() == "no" else _num(p.get(field)) for p in rows]
         if field == "ram":  # catalog quirk: "3/4 GB" variants stored as 34, "1/2" as 12 (see NOTES.md)
             vals += [float(d) for v in vals if v and v >= 10 and v == int(v) and len(str(int(v))) == 2 for d in str(int(v))]
+            vals += [round(v * 1024) for v in vals if v and v < 1]  # "5 MB" for 0.0049 GB
         if all(v is None for v in vals):
             return "hallucinated"  # the catalog has no such value to back the claim
         return "supported" if any(v is not None and any(holds(n, v, 0.51) for n in nums) for v in vals) else "hallucinated"
     if attr in ("processor", "storage"):
         f = "processor" if attr == "processor" else ("disk storage" if any(p.get("disk storage") for p in rows) else "storage")
         have = " ".join(str(p.get(f, "")).lower() for p in rows)
+        if attr == "processor":  # "Intel HD Graphics 505" is stated as a processor spec by the extractor
+            have += " " + " ".join(str(p.get("graphics card", "")).lower() for p in rows)
         if attr == "storage":  # numbers in GB on both sides: "1 TB HDD" backs 1000 or 1024 GB
             gb = [n * 1000 if (u or "").startswith("t") else n for n, u in
                   ((float(m.group(1)), m.group(2)) for m in re.finditer(r"(\d+(?:\.\d+)?)\s*(tb|gb)?", have))]
-            nums = [n * 1000 if "tb" in str(claim.get("value", "")).lower() or "تيرا" in str(claim.get("value", "")) else n
+            nums = [n * 1000 if ("tb" in str(claim.get("value", "")).lower() or "تيرا" in str(claim.get("value", ""))
+                                 or n <= 4) else n  # "1" for a laptop disk means 1 TB
                     for n in _numbers(claim.get("value"))]
             if nums and gb:
                 return "supported" if any(abs(n - g) <= 0.03 * g or (g >= 1000 and abs(n - g * 1.024) <= 1) for n in nums for g in gb) else "hallucinated"
