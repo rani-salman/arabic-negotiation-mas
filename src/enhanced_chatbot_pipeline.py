@@ -13,6 +13,7 @@ from src.data_manager import ProductDataManager
 from src.arabic_nlp import ArabicNLPManager
 from src.demo_logger import DemoLogger
 from src.image_understanding_agent import get_image_understanding_agent
+from src.reply_check import check_reply, mentions, norm as norm_model
 from src.action_space import ActionType, validate_action, select_best_action, detect_buyer_intent
 from src import prompts
 from config.settings import MODEL_CONFIG
@@ -264,7 +265,10 @@ class EnhancedArabicEcommerceChatbot:
                 if slots.get("device_type") == "unsupported" and detected_device_type not in ("laptop", "camera"):
                     detected_device_type = "unsupported"
                 device_type = detected_device_type
-            elif detected_device_type not in ("phone", "") and detected_device_type != stored_device_type:
+            elif (detected_device_type not in ("", stored_device_type, "unsupported")
+                  and self._asks_for_device(user_message, detected_device_type)):
+                # Later turns switch only on an explicit request for the other device ("أريد لابتوب"),
+                # not on a feature mention ("لا أهتم بالكاميرا" in a phone chat)
                 device_type = detected_device_type
             else:
                 device_type = stored_device_type
@@ -386,6 +390,7 @@ class EnhancedArabicEcommerceChatbot:
                 "offer_price": (seller_state.get("current_offered_product") or {}).get("_offer_price"),
                 "negotiation_stage": seller_state.get("current_strategy"),
                 "reply": response_data["message"],
+                "reply_check": response_data.get("reply_check"),
             }
 
             final_response = {
@@ -426,6 +431,28 @@ class EnhancedArabicEcommerceChatbot:
             }
             self.demo_logger.log_final_response(error_response)
             return error_response
+
+    DEVICE_NOUNS = {
+        "phone": r"(?:هاتف|هواتف|جوال|موبايل|تلفون|smart ?phone|phone|mobile)",
+        "laptop": r"(?:لابتوب|لاب توب|كمبيوتر محمول|حاسوب محمول|حاسوب|كمبيوتر|laptop|notebook|computer)",
+        "camera": r"(?:كاميرا رقمية|كاميرا ديجيتال|كاميرا تصوير|كاميرا احترافية|digital camera|dslr)",
+    }
+    REQUEST_WORDS = (r"(?:أريد|اريد|أبحث عن|ابحث عن|أبغى|ابغى|بدي|أرغب في|ارغب في|أحتاج|احتاج|أشتري|اشتري|عندكم|لديكم|"
+                     r"i want|i need|looking for|buy|do you have)")
+
+    @classmethod
+    def _asks_for_device(cls, message: str, device_type: str) -> bool:
+        """An explicit request for this device type: a request word followed by its noun, or a camera-as-product
+        phrase ("كاميرا رقمية") that cannot be a phone feature."""
+        noun = cls.DEVICE_NOUNS.get(device_type)
+        if not noun:
+            return False
+        text = (message or "").lower()
+        if device_type == "camera":  # in a phone chat "كاميرا" is almost always the phone's camera
+            return bool(re.search(noun, text) or re.search(
+                r"(?:كاميرا|camera)\s+(?:\S+\s+)?(?:كانون|canon|نيكون|nikon|كوداك|kodak|فوجي|fuji|أوليمبوس|olympus)"
+                r"|(?:كانون|canon|نيكون|nikon|كوداك|kodak|فوجي|fuji)", text))
+        return bool(re.search(cls.REQUEST_WORDS + r"\s+(?:\S+\s+){0,2}?(?:a\s+|an\s+)?(?:ال)?" + noun, text))
 
     def _requirements_key(self, filters: Dict, device_type: str) -> Dict:
         parse = ProductDataManager._parse_number
@@ -639,6 +666,13 @@ class EnhancedArabicEcommerceChatbot:
         product named at deal closure is the one actually offered, and no price is invented."""
         current = seller_state.get("current_offered_product")
         shown = products[:self.TOP_K]
+        named = mentions(last_message or "", shown)
+        if named and action_type in ("MAKE_OFFER", "COUNTER_OFFER"):
+            p = named[-1][1]  # the buyer names one of the listed products ("a discount on the J2 Pro?")
+            if not current or _key(current) != _key(p):
+                current = dict(p, _offer_price=p.get("price"))
+                if action_type == "MAKE_OFFER":
+                    return current
         if action_type == "COUNTER_OFFER" and current:
             price = current.get("_offer_price", current.get("price"))
             discount = current.get("discount")
@@ -716,18 +750,55 @@ class EnhancedArabicEcommerceChatbot:
             messages.append({"role": "user", "content": prompts.text("history_buyer_prefix") + turn["user_message"]})
             messages.append({"role": "assistant", "content": turn["response"]["response"]})
         messages.append({"role": "user", "content": prompt})
+        allowed = list(products[:self.TOP_K]) + ([offered] if offered else [])
+        budget = [float(x) for x in re.findall(r"\d+(?:\.\d+)?",
+                                               (str(slots.get("Price") or "") + " " + last_message).translate(_AR_DIGITS))]
+        check = {"problems": [], "rewritten": False, "fallback": False}
         try:
-            response = self.nlp_manager.openai_client.chat.completions.create(
-                model=MODEL_CONFIG["openai_model"],
-                messages=messages,
-                max_tokens=150,
-                temperature=MODEL_CONFIG["response_temperature"],
-            )
-            return {"message": response.choices[0].message.content.strip(), "context": context,
-                    "prompt_template": template}
+            reply = self._llm_reply(messages)
+            # Code check: products, prices and specs in the reply must come from the candidates given
+            problems = check_reply(reply, allowed, self._catalogue_models(), budget)
+            if problems:
+                check.update(problems=problems, rewritten=True, first_reply=reply)
+                reply = self._llm_reply(messages + [
+                    {"role": "assistant", "content": reply},
+                    {"role": "user", "content": prompts.text("reply_check_retry").format(problems="\n".join(problems))}])
+                problems2 = check_reply(reply, allowed, self._catalogue_models(), budget)
+                if problems2:  # still wrong: a reply built from the data alone
+                    check.update(fallback=True, problems_after_rewrite=problems2)
+                    reply = self._safe_reply(action_type, products[:self.TOP_K], offered)
+            return {"message": reply, "context": context, "prompt_template": template, "reply_check": check}
         except Exception as e:  # noqa: BLE001
             logger.error(f"Error generating response: {e}")
-            return {"message": prompts.text("fallback_reply"), "context": context, "prompt_template": template}
+            return {"message": prompts.text("fallback_reply"), "context": context, "prompt_template": template,
+                    "reply_check": check}
+
+    def _llm_reply(self, messages: List[Dict]) -> str:
+        response = self.nlp_manager.openai_client.chat.completions.create(
+            model=MODEL_CONFIG["openai_model"],
+            messages=messages,
+            max_tokens=150,
+            temperature=MODEL_CONFIG["response_temperature"],
+        )
+        return response.choices[0].message.content.strip()
+
+    def _catalogue_models(self) -> set:
+        df = self.data_manager.products_df
+        if df is None or df.empty or "model" not in df:
+            return set()
+        key = (self.data_manager.device_type, len(df))
+        if getattr(self, "_models_key", None) != key:
+            self._models_key, self._models = key, {norm_model(m) for m in df["model"].astype(str)}
+        return self._models
+
+    @staticmethod
+    def _safe_reply(action_type: str, shown: List[Dict], offered: Optional[Dict]) -> str:
+        """Fallback when the reply fails the code check twice: only catalogue names and prices."""
+        if action_type in ("MAKE_OFFER", "COUNTER_OFFER", "CLOSE_DEAL") and offered:
+            key = {"CLOSE_DEAL": "safe_close", "COUNTER_OFFER": "safe_counter"}.get(action_type, "safe_offer")
+            return prompts.text(key).format(name=_name(offered), price=_num(offered.get("_offer_price", offered.get("price"))))
+        items = prompts.text("list_sep").join(f"{i}) {_name(p)} - {_num(p.get('price'))}$" for i, p in enumerate(shown, 1))
+        return prompts.text("safe_show").format(items=items) if shown else prompts.text("fallback_reply")
 
     # Requirements the Product Matching Agent can use, per catalogue (the laptop catalogue has no
     # colour, RAM or camera fields), so a clarifying question never asks for something it cannot use
@@ -807,7 +878,7 @@ class EnhancedArabicEcommerceChatbot:
         formatted = []
         for product in products:
             line = f"- {product.get('brand', 'Unknown')} {product.get('model', 'Unknown')} - {product.get('price', 'N/A')}$ - {product.get('colour', 'N/A')}"
-            specs = [f"{labels[f]}: {product[f]}" for f in cls._SPEC_FIELDS
+            specs = [f"{labels[f]}: {_spec_value(f, product[f])}" for f in cls._SPEC_FIELDS
                      if product.get(f) not in (None, "") and str(product.get(f)).lower() != "nan"
                      # phone "display size" values such as 210 or 401 are not inches: leave them out
                      and not (f == "display size" and isinstance(product.get(f), (int, float)) and product[f] > 30)]
@@ -825,6 +896,21 @@ class EnhancedArabicEcommerceChatbot:
         if not products:
             return prompts.text("no_products")
         return ", ".join(f"{p.get('brand', 'Unknown')} {p.get('model', 'Unknown')}" for p in products)
+
+
+_AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+
+
+def _spec_value(field: str, value):
+    """Catalogue quirks shown as the agent should read them: RAM "3/4 GB" variants are stored as 34,
+    and RAM below 1 GB as a fraction of a GB (0.0049 = 5 MB)."""
+    if field == "ram" and isinstance(value, (int, float)):
+        if value >= 10 and value == int(value) and len(str(int(value))) == 2 and str(int(value))[0] < str(int(value))[1]:
+            return f"{str(int(value))[0]} / {str(int(value))[1]} GB"
+        if 0 < value < 1:
+            return f"{value * 1024:.0f} MB"
+        return f"{value:g} GB"
+    return value
 
 
 def _key(p: Optional[Dict]):

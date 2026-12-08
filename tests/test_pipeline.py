@@ -157,3 +157,40 @@ def test_image_agent_output_parsing():
     a = ImageUnderstandingAgent(use_florence=False)
     assert a.extract_from_image("missing.jpg") == {}
     assert a.extract_urls("مثل هذا https://example.com/p.jpg") == ["https://example.com/p.jpg"]
+
+
+# ---- fixes after the first E1 run (device switching, reply check, named offers, RAM display) ----
+from src.enhanced_chatbot_pipeline import EnhancedArabicEcommerceChatbot as _Bot, _spec_value
+from src.reply_check import check_reply
+
+_SHOWN = [{"brand": "samsung", "model": "galaxy appeal i827", "price": 120, "ram": 0.004882813, "p_camera": 3.15, "s_camera": "no"},
+          {"brand": "samsung", "model": "galaxy j2 ( 2016 )", "price": 150, "ram": 1.5, "p_camera": 8, "s_camera": 5},
+          {"brand": "samsung", "model": "galaxy j2 pro ( 2016 )", "price": 160, "ram": 2, "p_camera": 8, "s_camera": 5}]
+
+
+def test_device_switch_needs_explicit_request():
+    assert not _Bot._asks_for_device("لا، ليس لدي تفضيل بخصوص الكاميرا", "camera")
+    assert not _Bot._asks_for_device("أحتاج إلى كاميرا لا تقل عن 13 ميجابكسل", "camera")
+    assert _Bot._asks_for_device("أبحث عن كاميرا رقمية", "camera")
+    assert _Bot._asks_for_device("أريد كاميرا كانون", "camera")
+    assert _Bot._asks_for_device("أريد لابتوب ديل", "laptop")
+
+
+def test_reply_check():
+    assert check_reply("1) Galaxy J2 Pro بسعر 160$ 2) Galaxy J2 بسعر 150$", _SHOWN, {"galaxys9"}, []) == []
+    assert check_reply("لدينا Galaxy J2 Pro بسعر 140$", _SHOWN, set(), [])
+    assert check_reply("Galaxy J2 Pro بذاكرة RAM 4 جيجابايت", _SHOWN, set(), [])
+    assert check_reply("يمكنك شراء Galaxy S9 بسعر 160$", _SHOWN, {"galaxys9"}, [])
+    assert check_reply("ميزانيتك 600$ ولدينا Galaxy J2 بسعر 150$", _SHOWN, set(), [600]) == []
+
+
+def test_offer_follows_named_product():
+    bot = _Bot.__new__(_Bot)
+    bot.TOP_K = 3
+    assert bot._choose_offer("MAKE_OFFER", _SHOWN, {}, "أريد galaxy j2 2016")["model"] == "galaxy j2 ( 2016 )"
+
+
+def test_ram_display():
+    assert _spec_value("ram", 34) == "3 / 4 GB"
+    assert _spec_value("ram", 0.5) == "512 MB"
+    assert _spec_value("ram", 4) == "4 GB"
